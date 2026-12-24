@@ -76,7 +76,8 @@ input[type=text]{background:#0b0e12;color:var(--tx);border:1px solid var(--line)
     <span class="spacer"></span>
     <span class="sub" id="fresh"></span>
     <button class="ghost noprint" onclick="window.print()">PDF</button>
-    <button class="btn noprint" onclick="loadAll(true)">Обновить</button>
+    <button class="btn noprint" onclick="loadAll(true, false)">Обновить всё</button>
+    <button class="ghost noprint" onclick="loadAll(true, true)">Обновить по данным Битрикс</button>
   </div>
   <div class="tabs noprint">
     <div class="tab on" data-tab="mgr" onclick="switchTab('mgr')">Руководство</div>
@@ -616,49 +617,51 @@ async function loadDataUrl(force){
 }
 
 /* ── загрузка CRM ── */
-async function loadAll(force){
+async function loadAll(force, bypassJson){
   document.getElementById('who').textContent='загружаю…';
   var hasBX = (typeof BX24!=='undefined' && BX24 && !!BX24.init);
 
-  /* путь 0: страница открыта по адресу (локальное приложение) —
-     свежий data.json рядом со страницей важнее кэша в localStorage */
-  try{
-    var rr = await fetch('./data.json?t='+Date.now(), {cache:'no-store'});
-    if(rr.ok){
-      var oo = await rr.json();
-      if(oo && oo.deals){
-        setData(oo, 'data.json (рядом со страницей)');
-        if(hasBX){
-          try{
-            var u0=(await sdkCall('user.current')).data;
-            document.getElementById('who').textContent=[u0.NAME,u0.LAST_NAME].filter(Boolean).join(' ');
-          }catch(e){
-            document.getElementById('who').textContent='данные из data.json';
+  if(!bypassJson){
+    /* путь 0: страница открыта по адресу (локальное приложение) —
+       свежий data.json рядом со страницей важнее кэша в localStorage */
+    try{
+      var rr = await fetch('https://raw.githubusercontent.com/datylina777-dotcom/marketingpalatkyotchet/main/data.json?t='+Date.now(), {cache:'no-store'});
+      if(rr.ok){
+        var oo = await rr.json();
+        if(oo && oo.deals){
+          setData(oo, 'data.json (рядом со страницей)');
+          if(hasBX){
+            try{
+              var u0=(await sdkCall('user.current')).data;
+              document.getElementById('who').textContent=[u0.NAME,u0.LAST_NAME].filter(Boolean).join(' ');
+            }catch(e){
+              document.getElementById('who').textContent='данные из data.json';
+            }
+          } else {
+            document.getElementById('who').textContent='локальный режим';
           }
-        } else {
-          document.getElementById('who').textContent='локальный режим';
+          hint('');
+          compute();
+          return;
         }
-        hint('');
-        compute();
-        return;
       }
-    }
-  }catch(e){}
+    }catch(e){}
 
-  /* путь 1: есть снимок от collect.py — он первичен */
-  if(DATA && DATA.deals){
-    ingestData();
-    if(hasBX){
-      try{
-        var uu=(await sdkCall('user.current')).data;
-        document.getElementById('who').textContent=[uu.NAME,uu.LAST_NAME].filter(Boolean).join(' ');
-      }catch(e){ document.getElementById('who').textContent='данные из снимка'; }
-    } else {
-      document.getElementById('who').textContent='локальный режим';
+    /* путь 1: есть снимок от collect.py — он первичен */
+    if(DATA && DATA.deals){
+      ingestData();
+      if(hasBX){
+        try{
+          var uu=(await sdkCall('user.current')).data;
+          document.getElementById('who').textContent=[uu.NAME,uu.LAST_NAME].filter(Boolean).join(' ');
+        }catch(e){ document.getElementById('who').textContent='данные из снимка'; }
+      } else {
+        document.getElementById('who').textContent='локальный режим';
+      }
+      hint('');
+      compute();
+      return;
     }
-    hint('');
-    compute();
-    return;
   }
 
   /* путь 2: без Битрикса и без снимка — просим файл */
